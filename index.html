@@ -58,11 +58,19 @@ canvas{max-width:100%;height:auto}
 </div>
 
 <div id="onl" class="scr" hidden><h1>🌐 Online</h1>
+<input id="oName" maxlength="14" placeholder="Seu nome" style="font:700 18px system-ui;text-align:center;width:200px;padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--btn);color:inherit">
 <div class="card" id="onst" style="text-align:center;line-height:1.5"></div>
 <button class="big" id="oCr">Criar sala</button>
 <input id="oCode" maxlength="4" placeholder="CÓDIGO" style="font:700 22px system-ui;text-align:center;text-transform:uppercase;width:160px;padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--btn);color:inherit">
 <button class="big" id="oJn">Entrar na sala</button>
 <button onclick="show('menu')">Voltar</button></div>
+<div id="lob" class="scr" hidden>
+<div style="position:fixed;top:10px;right:14px;text-align:right;z-index:5"><div style="font:12px system-ui;opacity:.7">CÓDIGO DA SALA</div><div id="lobC" style="font:800 44px system-ui;letter-spacing:6px"></div></div>
+<button id="lobT" style="position:fixed;top:10px;left:14px;z-index:5">Time</button>
+<h1>Jogadores</h1><div id="lobP" style="width:min(420px,90%)"></div>
+<div class="card" id="lobM" style="text-align:center;min-height:22px"></div>
+<div style="display:flex;gap:10px"><button class="big" id="lobX">Sair</button><button class="big" id="lobG">Começar partida</button></div></div>
+<div id="ovr" hidden style="position:fixed;left:0;right:0;bottom:12%;z-index:30;text-align:center"><div id="ovt" style="font:700 22px system-ui;color:#fff;text-shadow:0 2px 6px #000;margin-bottom:10px"></div><div style="display:flex;gap:12px;justify-content:center"><button class="big" id="ovM">Voltar ao menu</button><button class="big" id="ovA">Jogar novamente</button></div></div>
 <div id="teams" class="scr" hidden>
 <h1>Times</h1>
 <div class="card">Escolha um time para montar sua equipe (limite de 5 unidades). <span id="tc" hidden></span></div>
@@ -130,27 +138,27 @@ canvas{max-width:100%;height:auto}
 <script>
 /* Camada online: imita o "room" do claude.ai usando PeerJS (conexão direta entre navegadores) */
 (function(){
-const names={};let myN=null;
-async function myName(){if(myN)return myN;try{myN=localStorage.getItem('sabores_nome');}catch(e){}
- if(!myN){myN=(prompt('Qual é o seu nome?')||'Padeiro').trim().slice(0,24)||'Padeiro';try{localStorage.setItem('sabores_nome',myN);}catch(e){}}return myN;}
-const USER={me:async()=>({name:await myName()}),profiles:async ids=>{const r={};(ids||[]).forEach(i=>r[i]={name:names[i]||''});return r;}};
-function join(name){const full='pao-batalha-sabores-'+name;return new Promise(async(res,rej)=>{
- const L={};let conns=[],peer=null,host=false,myId=null;await myName();
- const fire=(e)=>(L[e.t]||[]).slice().forEach(f=>{try{f({topic:e.t,data:e.d,isMe:false,peer:e.f,by:e.f});}catch(x){}});
- const recv=(e,c)=>{if(!e||typeof e.t!='string'||typeof e.f!='string')return;names[e.f]=String(e.n||'Padeiro').slice(0,24);fire(e);
+const names={};let myN='Padeiro';
+function nameNow(){let v='';try{v=(document.getElementById('oName').value||'').trim().slice(0,14);if(!v)v=localStorage.getItem('sabores_nome')||'';if(v)localStorage.setItem('sabores_nome',v);}catch(e){}return v||'Padeiro';}
+const USER={me:async()=>({name:nameNow()}),profiles:async ids=>{const r={};(ids||[]).forEach(i=>r[i]={name:names[i]||''});return r;}};
+function join(name){const full='pao-batalha-sabores-'+name;return new Promise((res,rej)=>{
+ myN=nameNow();const L={};let conns=[],peer=null,host=false,myId=null;
+ const fire=e=>(L[e.t]||[]).slice().forEach(f=>{try{f({topic:e.t,data:e.d,isMe:false,peer:e.f,by:e.f});}catch(x){}});
+ const recv=(e,c)=>{if(!e||typeof e.t!='string'||typeof e.f!='string')return;names[e.f]=String(e.n||'Padeiro').slice(0,14);fire(e);
   if(host)conns.forEach(x=>{if(x!==c&&x.open)x.send(e);});};
  const room={
+  get id(){return myId;},
   on(t,f){(L[t]=L[t]||[]).push(f);return()=>{L[t]=(L[t]||[]).filter(x=>x!==f);};},
   async emit(t,d){const e={t,d,n:myN,f:myId};conns.forEach(c=>{if(c.open)c.send(e);});},
-  async leave(){try{conns.forEach(c=>c.close());peer&&peer.destroy();}catch(e){}conns=[];},
+  async leave(){const cs=conns,p=peer;conns=[];setTimeout(()=>{try{cs.forEach(c=>c.close());p&&p.destroy();}catch(e){}},300);},
   connected:()=>true};
  const timer=setTimeout(()=>{room.leave();rej(new Error('timeout'));},12000);
  const asClient=()=>{peer=new Peer();peer.on('open',id=>{myId=id;const c=peer.connect(full,{reliable:true});
-   c.on('open',()=>{conns=[c];clearTimeout(timer);res(room);});c.on('data',e=>recv(e,null));});
+   c.on('open',()=>{conns=[c];clearTimeout(timer);res(room);});c.on('data',e=>recv(e,null));c.on('close',()=>fire({t:'close',d:{},f:full}));});
   peer.on('error',e=>{clearTimeout(timer);rej(e);});};
  peer=new Peer(full);
  peer.on('open',id=>{host=true;myId=id;clearTimeout(timer);
-  peer.on('connection',c=>{c.on('open',()=>conns.push(c));c.on('data',e=>recv(e,c));c.on('close',()=>{conns=conns.filter(x=>x!==c);});});res(room);});
+  peer.on('connection',c=>{c.on('open',()=>conns.push(c));c.on('data',e=>recv(e,c));c.on('close',()=>{conns=conns.filter(x=>x!==c);fire({t:'bye',d:{},f:c.peer});});});res(room);});
  peer.on('error',e=>{if(e.type=='unavailable-id'&&!host){try{peer.destroy();}catch(x){}asClient();}else{clearTimeout(timer);rej(e);}});
 });}
 window.claude={use:async n=>n=='room'?{join}:n=='user'?USER:null};
@@ -246,7 +254,7 @@ let playing=false,busy=false;
 const chance=u=>+(u.w/UN.reduce((a,v)=>a+v.w,0)*100).toFixed(1);
 function ui(){if(S.test)S.dia=99999999;const fd=S.test?'∞':S.dia;$('dm').textContent='💾 '+(ACT=='t'?'Save de Teste':'Save '+ACT)+' · 💎 Diamantes: '+fd;$('ds').textContent='💎 Diamantes: '+fd;$('bag').disabled=S.dia<5;$('cesta').disabled=S.dia<12;cestaInfo();
  $('bc').innerHTML='<b>Chances:</b><br>'+UN.filter(u=>u.w>0).map(u=>`${S.own[u.id]?u.n:'???'} (${u.rar}): ${chance(u)}%`).join('<br>')+'<br><small>Repetidos seguidos: '+(S.pity||0)+'/12 (depois disso, o próximo é um pão novo)</small>';}
-function show(s){if(NET&&s!='game'&&s!='onl')netEnd();for(const k of['menu','onl','teams','tsel','tdet','shop','diff','miss','pvs','tut','story','saves','game'])$(k).hidden=k!=s;if(s=='saves')rsaves();if(s=='tsel')rsel();if(s=='story')rstory();if(s!='game'&&ti>=0)endTut();if(s=='pvs')rps();if(s=='miss')rm();if(s=='diff')$('dl').innerHTML=DIFF.map((d,i)=>GONE.includes(d.n)?'':`<button class="big" onclick="go(${i})">${d.n}<br>${d.cr||d.pvp||d.story?'':'<small>Vitória +'+d.w+' 💎 · Derrota +'+d.l+' 💎</small>'}${d.t?'<br><small>'+d.t+'</small>':''}</button>`).join('');playing=s=='game';$('msg').textContent='';ui();if(s=='teams')rt();}
+function show(s){$('ovr').hidden=true;if(NET){if(NET.edit&&s=='menu'){NET.edit=0;s='lob';netSq();}else if(s=='menu')netEnd();}for(const k of['menu','onl','lob','teams','tsel','tdet','shop','diff','miss','pvs','tut','story','saves','game'])$(k).hidden=k!=s;if(s=='saves')rsaves();if(s=='tsel')rsel();if(s=='story')rstory();if(s!='game'&&ti>=0)endTut();if(s=='pvs')rps();if(s=='miss')rm();if(s=='diff')$('dl').innerHTML=DIFF.map((d,i)=>GONE.includes(d.n)?'':`<button class="big" onclick="go(${i})">${d.n}<br>${d.cr||d.pvp||d.story?'':'<small>Vitória +'+d.w+' 💎 · Derrota +'+d.l+' 💎</small>'}${d.t?'<br><small>'+d.t+'</small>':''}</button>`).join('');playing=s=='game';$('msg').textContent='';ui();if(s=='teams')rt();}
 function rtOld(){
  $('tc').textContent='Equipe: '+S.team.length+'/5';
  $('tl').innerHTML=UN.map(u=>{
@@ -600,7 +608,7 @@ function up(k){if(over)return;
  else if(k=='r'&&tur.on&&tur.rl<MAXL&&gold>=rC()){gold-=rC();tur.rl++;tur.cd*=.85;}}
 $('uh').onclick=()=>up('h');$('ue').onclick=()=>up('e');$('ut').onclick=()=>up('t');$('ud').onclick=()=>up('d');$('ur').onclick=()=>up('r');
 addEventListener('keydown',e=>{if(!playing||dif.pvp)return;const n=+e.key;if(n>=1&&n<=S.team.length)buy(S.team[n-1]);});
-cv.addEventListener('click',()=>{if(over){if(NET)netBack();else if(dif.story)endStory();else start();}});
+cv.addEventListener('click',()=>{if(over){if(NET)return;else if(dif.story)endStory();else start();}});
 
 function boom(s){const et=tw[-s.side];for(const o of units){if(o.side==s.side||o.hp<=0)continue;const d=Math.abs(o.x-s.x);if(d<=90){o.hp-=30;o.fl=.15;}else if(d<=180){o.hp-=15;o.fl=.15;}}const dd=Math.abs(et.x-s.x);if(dd<=90)et.hp-=30;else if(dd<=180)et.hp-=15;fx.push({x:s.x,y:G-20,e:1,t:.5,d:.5});}
 function shot(s,tx,ty){const d=s.u.lance?.35:s.u.kill?.3:.2;fx.push({x:s.x+s.side*20,y:G-40,tx,ty,t:d,d,l:1,c:s.u.lance?'#c98a2b':s.u.spike?'#a8793a':s.u.kill?'#7c3f1d':s.u.push?'#9333ea':'#f3d9a4',w:s.u.lance});}
@@ -672,8 +680,8 @@ function update(dt){
  for(let ps=0;ps<3;ps++)for(const s of units){if(s.hp<=0&&!s.dd){s.dd=1;if(dif.pvp){const a=s.side==-1?1:2;PV[a].g+=15;PV[3-a].g+=10;}else{gold+=s.side==-1?15:10;if(s.side==-1&&!dif.cr)prog('kill',1);if(E)E.g+=(s.side==1?15:10)*dif.ai.ek;}if(s.u.puddle)puds.push({x:s.x,side:s.side,t:12,k:1});if(s.u.boom)boom(s);}}
  units=units.filter(s=>s.hp>0);
  fx.forEach(f=>f.t-=dt);fx=fx.filter(f=>f.t>0);
- if(tw[-1].hp<=0){if(dif.story){const g=storyWin();over='Fase concluída! +'+g+' 💎';prog('tw',1);prog('story',1);prog('win',1,dif.hard?'sh':'sn');}else{over=dif.pvp?'Jogador 1 (🔵) venceu!':dif.cr?'Torre vermelha destruída!':'Vitória! +'+dif.w+' 💎';if(!dif.cr&&!dif.pvp){S.dia+=dif.w;prog('tw',1);prog('win',1,-1);}}sv();}
- else if(tw[1].hp<=0){over=dif.pvp?'Jogador 2 (🔴) venceu!':dif.cr?'Torre azul destruída!':dif.story?'Derrota! Tente de novo.':'Derrota! +'+dif.l+' 💎';if(!dif.cr&&!dif.pvp&&!dif.story)S.dia+=dif.l;sv();}
+ if(tw[-1].hp<=0){if(dif.story){const g=storyWin();over='Fase concluída! +'+g+' 💎';prog('tw',1);prog('story',1);prog('win',1,dif.hard?'sh':'sn');}else{over=dif.pvp?npr(1)+' (🔵) venceu!':dif.cr?'Torre vermelha destruída!':'Vitória! +'+dif.w+' 💎';if(!dif.cr&&!dif.pvp){S.dia+=dif.w;prog('tw',1);prog('win',1,-1);}}sv();}
+ else if(tw[1].hp<=0){over=dif.pvp?npr(2)+' (🔴) venceu!':dif.cr?'Torre azul destruída!':dif.story?'Derrota! Tente de novo.':'Derrota! +'+dif.l+' 💎';if(!dif.cr&&!dif.pvp&&!dif.story)S.dia+=dif.l;sv();}
 }
 function tower(t,roof){
  x.fillStyle='#c2703d';x.fillRect(t.x-24,G-120,48,120);
@@ -709,7 +717,7 @@ function draw(){
   else if(f.s){x.fillStyle=f.col||'#f59e0b';x.font='bold '+(f.fs||14)+'px system-ui';x.textAlign='center';x.fillText(f.s,f.x,f.y-(.8-f.t)*30);}
   else{x.fillStyle='#facc15';x.beginPath();x.arc(f.x,f.y,6*f.t/.4+2,0,7);x.fill();}
  }
- if(over){x.fillStyle='rgba(0,0,0,.6)';x.fillRect(0,0,W,400);x.fillStyle='#fff';x.font='bold 30px system-ui';x.textAlign='center';x.fillText(over,W/2,180);x.font='18px system-ui';x.fillText((dif.story||dif.on?'Toque para continuar':'Toque para jogar de novo'),W/2,220);}
+ if(over){x.fillStyle='rgba(0,0,0,.6)';x.fillRect(0,0,W,400);x.fillStyle='#fff';x.font='bold 30px system-ui';x.textAlign='center';x.fillText(over,W/2,180);x.font='18px system-ui';x.fillText((dif.on?'':dif.story?'Toque para continuar':'Toque para jogar de novo'),W/2,220);}
  x.restore();if(!hud.t||performance.now()-hud.t>120){hud.t=performance.now();hud();if(dif.pvp&&PV)pvHud();if(!dif.pvp&&!dif.cr)sbUpdate();}
 }
 function hud(){
@@ -740,38 +748,59 @@ function openPack(kind){
 $('rok').onclick=()=>{$('rev').hidden=true;busy=false;ui();};
 
 function loop(ts){const dt=Math.min(.05,(ts-(last||ts))/1000);last=ts;if(playing){if(!paused)update(dt);draw();if(NET)netTick(ts);}requestAnimationFrame(loop);}
-/* ONLINE: quem cria a sala (host) roda a partida; o convidado manda comandos e recebe o estado */
+/* ONLINE: o host (quem cria a sala) roda a partida; o convidado manda comandos e recebe o estado */
 const NUI={};UN.forEach((u,i)=>NUI[u.id]=i);let OUP={1:{},'-1':{}};
 const nesc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const npn=p=>NET&&NET.nm?nesc(NET.nm[p]):'Jogador '+p;
-const nst=t=>{$('onst').textContent=t;};
+const npr=p=>NET&&NET.nm?NET.nm[p]:'Jogador '+p;
+const nst=t=>{$('onst').textContent=t;};const lst=t=>{$('lobM').textContent=t;};
+const nNm=s=>String(s||'Padeiro').slice(0,14);
 const nSq=a=>(Array.isArray(a)?a:[]).filter(id=>NUI[id]!==undefined).slice(0,5);
 const nUp=o=>{const r={};for(const k in o||{})if(NUI[k]!==undefined)r[k]=Math.max(0,Math.min(10,(o[k]|0)));return r;};
-async function nName(){try{const u=await claude.use('user');return u?((await u.me()).name||'Padeiro'):'Padeiro';}catch(e){return 'Padeiro';}}
+async function nName(){try{const u=await claude.use('user');return u?nNm((await u.me()).name):'Padeiro';}catch(e){return 'Padeiro';}}
 async function netJoin(role,code){
  if(!S.team.length){nst('Equipe vazia! Equipe pães em Times antes de jogar online.');return;}
- netEnd();let room=null;
+ netEnd();nst('Conectando...');let room=null;
  try{const R=await claude.use('room');room=R&&await R.join('sabores-'+code.toLowerCase());}catch(e){}
  if(!room){nst('Não consegui conectar. Confira a internet e tente de novo.');return;}
- NET={role,room,code,off:[],sq:S.team.slice(0,5),up:{...(S.up||{})},go:0};const me=await nName();
- if(role=='h'){nst('Sala '+code+' criada. Passe o código e espere o outro jogador entrar...');
-  NET.off.push(room.on('hello',async m=>{if(!NET||m.isMe||NET.go)return;const d=m.data||{},sq2=nSq(d.sq);if(!sq2.length)return;NET.go=1;NET.gp=m.peer;let n='Padeiro';
-   try{const u=await claude.use('user'),p=m.by&&await u.profiles([m.by]);n=(p&&p[m.by]&&p[m.by].name)||n;}catch(e){}
-   OUP={1:NET.up,'-1':nUp(d.up)};PS[1]=NET.sq;PS[2]=sq2;NET.nm={1:me,2:n};
-   room.emit('start',{sq1:NET.sq,sq2,up1:NET.up,up2:OUP['-1'],nm:NET.nm});netGo();}));
-  NET.off.push(room.on('cmd',m=>{if(!NET||!NET.go||m.peer!=NET.gp||over)return;const d=m.data||{};
+ const me=await nName();
+ NET={role,room,code,me,off:[],sq:S.team.slice(0,5),up:{...(S.up||{})},play:0,lp:[me,null]};
+ const on=(t,f)=>NET.off.push(room.on(t,f));
+ if(role=='h'){
+  on('hello',async m=>{if(!NET||m.isMe)return;if(NET.gp&&m.peer!=NET.gp){room.emit('full',{to:m.peer});return;}
+   const d=m.data||{},sq=nSq(d.sq);if(!sq.length)return;const first=!NET.gp;NET.gp=m.peer;NET.gsq=sq;NET.gup=nUp(d.up);
+   if(first){let n='Padeiro';try{const u=await claude.use('user'),p=m.by&&await u.profiles([m.by]);n=nNm(p&&p[m.by]&&p[m.by].name);}catch(e){}
+    if(!NET)return;NET.gname=n;}lobSend();lobUI();});
+  on('bye',m=>{if(!NET||m.peer!=NET.gp)return;NET.gp=NET.gname=NET.gsq=null;if(NET.play&&!over)over='O oponente saiu da partida';lobSend();lobUI();});
+  on('cmd',m=>{if(!NET||!NET.play||m.peer!=NET.gp||over)return;const d=m.data||{};
    if(typeof d.k=='string'&&d.k.length==1&&'hedtr'.includes(d.k))pvClick({target:{closest:()=>({dataset:{p:'2',k:d.k}})}});
-   else if(PS[2].includes(d.u))pvClick({target:{closest:()=>({dataset:{p:'2',u:d.u}})}});}));
- }else{nst('Entrando na sala '+code+'... (o dono da sala precisa estar com ela aberta)');
-  const hi=()=>room.emit('hello',{sq:NET.sq,up:NET.up});hi();NET.hb=setInterval(()=>{if(NET&&!NET.go)hi();},2000);
-  NET.off.push(room.on('start',m=>{if(!NET||m.isMe||NET.go)return;const d=m.data||{};NET.go=1;NET.hp=m.peer;clearInterval(NET.hb);
-   PS[1]=nSq(d.sq1);PS[2]=nSq(d.sq2);OUP={1:nUp(d.up1),'-1':nUp(d.up2)};const n=d.nm||{};NET.nm={1:String(n[1]||'Padeiro').slice(0,24),2:String(n[2]||'Padeiro').slice(0,24)};NET.last=performance.now();netGo();}));
-  NET.off.push(room.on('snap',m=>{if(!NET||!NET.go||m.peer!=NET.hp)return;NET.last=performance.now();gApply(m.data);}));}}
-function netGo(){start({...DIFF.find(v=>v.pvp),on:1});show('game');const g=NET.role=='g';
+   else if(PS[2].includes(d.u))pvClick({target:{closest:()=>({dataset:{p:'2',u:d.u}})}});});
+  show('lob');lobUI();lst('Passe o código para o outro jogador entrar na sala.');
+ }else{
+  nst('Entrando na sala '+code+'... (o dono da sala precisa estar com ela aberta)');
+  const hi=()=>room.emit('hello',{sq:NET.sq,up:NET.up});hi();NET.hb=setInterval(()=>{if(NET&&!NET.hp)hi();},2000);
+  on('lob',m=>{if(!NET||m.isMe||(NET.hp&&m.peer!=NET.hp))return;const pl=(m.data&&m.data.pl)||[];NET.hp=m.peer;clearInterval(NET.hb);
+   NET.lp=[nNm(pl[0]),pl[1]?nNm(pl[1]):null];if(!NET.in){NET.in=1;show('lob');lst('Aguarde o host começar a partida.');}lobUI();});
+  on('full',m=>{if(!NET||(m.data||{}).to!=NET.room.id)return;netEnd();show('onl');nst('A sala já está cheia (2 jogadores).');});
+  on('start',m=>{if(!NET||m.isMe||m.peer!=NET.hp)return;const d=m.data||{},n=d.nm||{};
+   PS[1]=nSq(d.sq1);PS[2]=nSq(d.sq2);OUP={1:nUp(d.up1),'-1':nUp(d.up2)};NET.nm={1:nNm(n[1]),2:nNm(n[2])};netGo();});
+  on('snap',m=>{if(!NET||!NET.play||m.peer!=NET.hp)return;NET.last=performance.now();gApply(m.data);});
+  on('close',m=>{if(!NET||(NET.hp&&m.peer!=NET.hp))return;netEnd();show('onl');nst('O host saiu da sala.');});
+ }}
+function lobSend(){if(NET&&NET.role=='h')NET.room.emit('lob',{pl:[NET.me,NET.gname||null]});}
+function lobUI(){if(!NET)return;const p=NET.role=='h'?[NET.me,NET.gname]:NET.lp;$('lobC').textContent=NET.code;
+ $('lobP').innerHTML=p.map((x,i)=>'<div class="card" style="text-align:center">'+(i?'🥖 ':'👑 ')+(x?nesc(x)+(i?'':' · host'):'<i>aguardando jogador...</i>')+'</div>').join('');}
+function netSq(){if(!NET)return;NET.sq=S.team.slice(0,5);NET.up={...(S.up||{})};if(NET.role=='g'&&NET.sq.length)NET.room.emit('hello',{sq:NET.sq,up:NET.up});lobUI();if(!NET.sq.length)lst('Equipe vazia! Monte sua equipe em Time.');}
+function lobGo(){if(!NET)return;if(NET.role!='h'){lst('Só o host pode começar a partida.');return;}
+ if(!NET.gp||!NET.gsq){lst('Precisa de 2 jogadores para começar a partida.');return;}
+ if(!S.team.length){lst('Equipe vazia! Monte sua equipe em Time.');return;}
+ NET.sq=S.team.slice(0,5);NET.up={...(S.up||{})};NET.nm={1:NET.me,2:NET.gname||'Padeiro'};OUP={1:NET.up,'-1':NET.gup};PS[1]=NET.sq;PS[2]=NET.gsq;
+ NET.room.emit('start',{sq1:NET.sq,sq2:NET.gsq,up1:NET.up,up2:NET.gup,nm:NET.nm});netGo();}
+function netGo(){NET.play=1;NET.paid=0;NET.won=0;NET.last=performance.now();start({...DIFF.find(v=>v.pvp),on:1});show('game');const g=NET.role=='g';
  $('pv1').hidden=g;$('pv2').hidden=!g;if(g){$('pv2').style.transform='none';$('pv2').onclick=e=>{const b=e.target.closest('button');if(!b||over)return;NET.room.emit('cmd',{u:b.dataset.u,k:b.dataset.k});};}}
-function netEnd(){if(!NET)return;try{clearInterval(NET.hb);NET.off.forEach(f=>f());NET.room.leave();}catch(e){}NET=null;OUP={1:{},'-1':{}};$('pv2').style.transform='rotate(180deg)';}
-function netBack(){netEnd();show('onl');nst('Partida encerrada. Crie ou entre em outra sala.');}
-function netTick(ts){if(!NET||!NET.go)return;
+function netEnd(){if(!NET)return;const r=NET.room;try{clearInterval(NET.hb);NET.off.forEach(f=>f());r.leave();}catch(e){}NET=null;OUP={1:{},'-1':{}};$('pv2').style.transform='rotate(180deg)';$('ovr').hidden=true;}
+function netTick(ts){if(!NET)return;$('ovr').hidden=!(NET.play&&over);if(!NET.play)return;
+ if(over&&!NET.paid){NET.paid=1;if(NET.role=='h'?tw[-1].hp<=0:tw[1].hp<=0){NET.won=1;S.dia+=3;sv();ui();}$('ovt').textContent=NET.won?'🏆 Você ganhou +3 💎':'';}
  if(NET.role=='g'){if(!over&&ts-NET.last>8000)over='Conexão perdida';return;}
  if(ts-(NET.t||0)<70)return;NET.t=ts;
  NET.room.emit('snap',{u:units.map(s=>[NUI[s.u.id],s.side,s.x|0,Math.ceil(s.hp),s.max,(s.cd>s.u.cd-.25?1:0)|(s.fl>0?2:0)|(s.st>0?4:0)|(s.eat>0?8:0)|(s.bn>0?16:0)|(s.sb>0?32:0)|(s.bz>0?64:0)|((s.hs>0||s.sl>0)?128:0),s.kills||0]),
@@ -787,9 +816,14 @@ function gApply(d){try{if(!d||!PV)return;
  fx=d.f.map(a=>({x:+a[0],y:+a[1],tx:+a[2],ty:+a[3],t:+a[4],d:+a[5]||.2,c:'#e8b04a',w:a[7]?1:0,l:1}));
  over=typeof d.o=='string'?d.o.slice(0,60):null;}catch(e){}}
 function gTick(dt){fx.forEach(f=>f.t-=dt);fx=fx.filter(f=>f.t>0);}
-$('mOnl').onclick=()=>{show('onl');nst('Você joga com a equipe e os aprimoramentos do save atual (Times). Um jogador cria a sala e passa o código; o outro digita o código e entra.');};
+$('mOnl').onclick=()=>{show('onl');try{$('oName').value=localStorage.getItem('sabores_nome')||'';}catch(e){}nst('Você joga com a equipe e os aprimoramentos do save atual (Times). Escolha seu nome, crie uma sala e passe o código, ou digite o código de uma sala.');};
 $('oCr').onclick=()=>netJoin('h',Array.from({length:4},()=>'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.random()*23|0]).join(''));
 $('oJn').onclick=()=>{const c=$('oCode').value.toUpperCase().replace(/[^A-Z]/g,'');if(c.length==4)netJoin('g',c);else nst('Digite o código de 4 letras.');};
+$('lobT').onclick=()=>{if(NET){NET.edit=1;show('teams');}};
+$('lobX').onclick=()=>{netEnd();show('menu');};
+$('lobG').onclick=lobGo;
+$('ovM').onclick=()=>{netEnd();show('menu');};
+$('ovA').onclick=()=>{if(!NET)return;NET.play=0;show('lob');lobUI();lst(NET.role=='h'?'Quando houver 2 jogadores na sala, comece a partida.':'Aguarde o host começar a partida.');};
 start();ui();requestAnimationFrame(loop);
 </script>
 </body>
